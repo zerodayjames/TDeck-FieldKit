@@ -1,4 +1,19 @@
-# FIELDKIT DEV · source preview for the original T-Deck
+# FIELDKIT DEV · build for the original T-Deck
+
+**Prefer a binary?** See [the precompiled option](INSTALL.md). To build without applying patches, download [the patched sources](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/FieldKit-DEV-patched-source.tar.gz) and [the release checksums](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/SHA256SUMS.txt). Verify and extract both source trees using the commands below from the root of this repository (Linux prerequisites below). The archive already contains the patch; do not apply it again.
+
+```sh
+set -eu
+sha256sum -c SHA256SUMS.txt --ignore-missing
+mkdir work
+tar xzf FieldKit-DEV-patched-source.tar.gz -C work
+cd work
+unset WIFI_SSID WIFI_PWD
+pio run -d wadamesh -e LilyGo_TDeck_companion_radio_touch -j 4
+for suite in ../tests/test-*.py; do python3 "$suite"; done
+```
+
+## Alternative: apply the patch to upstream
 
 This is a patch kit, not a factory image. It intentionally omits the lab's radio overrides, maps, build directories, identities, Wi-Fi configuration, settings and device backups. It uses upstream radio defaults, **not** a universal regional preset. Select appropriate settings for your region and matching hardware before operating the radio. No owner data or private channel setup is needed to compile. Do not upload your own settings or generated artifacts with an issue.
 
@@ -17,8 +32,10 @@ curl -fLsS https://codeload.github.com/ALLFATHER-BV/meshcomod/tar.gz/6a8906212e9
 printf '%s\n' 'e9bc7d9ac2e562dce320bde20bda986e2de345b045c15fc6012f8a96c32dbc0b  wada.tar.gz' '9e5bd690c308b7ed80df50641f5ffea3a4ac1d257f9e71b8277442734445689d  core.tar.gz' | sha256sum -c -
 tar xzf wada.tar.gz -C wadamesh --strip-components=1
 tar xzf core.tar.gz -C meshcomod --strip-components=1
-git apply --check ../fieldkit.patch
-git apply ../fieldkit.patch
+cd ..
+git apply --check --directory=work fieldkit.patch
+git apply --directory=work fieldkit.patch
+cd work
 unset WIFI_SSID WIFI_PWD
 pio run -d wadamesh -e LilyGo_TDeck_companion_radio_touch -j 4
 for suite in ../tests/test-*.py; do python3 "$suite"; done

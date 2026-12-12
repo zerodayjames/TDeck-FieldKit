@@ -4,7 +4,14 @@
 
 *Concept art above. The photos below show real hardware with identifying details masked.*
 
-> **Experimental source preview for the original LILYGO T-Deck with GPS.** DEV compiled and passed 128 host checks. **We have not tested this build on hardware.** No flashable binary is included. Do not rely on it for sensitive location sharing.
+> **Experimental · original LILYGO T-Deck with GPS only.** DEV compiled and passed 128 host checks. **This build has not been tested on hardware.** The radio experiments below used earlier builds. Do not rely on DEV for sensitive location sharing.
+
+## Get Field Kit · v0.1.0-dev.1
+
+1. **Use the precompiled app** — [Read the installation checks](INSTALL.md), then [download the app-only binary](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/FieldKit-DEV-TDeck-app-only.bin). For a matching 16 MB layout with **app0 selected**. Not a factory image. **Do not erase flash or install at 0x0.**
+2. **Build from source** — [Build instructions and host tests](BUILD.md) · [Already-patched source trees](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/FieldKit-DEV-patched-source.tar.gz). No prebuilt binary required.
+
+[Release notes and checksums](https://github.com/zerodayjames/TDeck-FieldKit/releases/tag/v0.1.0-dev.1) · The radio defaults differ from our previous deployment. Check your region and privacy settings before transmitting.
 
 [Testing record](TESTING.md) · [Redacted results](TEST-EVIDENCE.json) · [Offline maps](OFFLINE-MAPS.md) · [Build and run the tests](BUILD.md)
 

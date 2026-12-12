@@ -2,7 +2,7 @@
 
 ## DEV: what we repeated before sharing this patch
 
-We checked patch application against the two pinned archives, compared both firmware source trees against RC2, built `LilyGo_TDeck_companion_radio_touch` and reran the four host suites. The test totals below count individual checks, not independent field trials. Our local DEV app SHA-256 was `6ee6cfc074767e5eeee802f60b9679d05e67d5d3c88390bd58bf18f40a7ab3bc`. This identifies a local build only. No DEV image was flashed or distributed.
+We checked patch application against the two pinned archives, compared both firmware source trees against RC2, built `LilyGo_TDeck_companion_radio_touch` and reran the four host suites. The test totals below count individual checks, not independent field trials. Our local DEV app SHA-256 was `6ee6cfc074767e5eeee802f60b9679d05e67d5d3c88390bd58bf18f40a7ab3bc`. This identifies the app-only binary provided for private testing in `v0.1.0-dev.1`. We verified its image checksum and validation hash offline. No DEV hardware test is claimed.
 
 ## Historical LAB exchange: what changed when we changed permission?
 
