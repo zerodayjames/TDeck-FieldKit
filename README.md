@@ -4,11 +4,21 @@
 
 *Concept art above. The photos below show real hardware with identifying details masked.*
 
-> **Experimental · original LILYGO T-Deck with GPS only.** DEV compiled and passed 128 host checks. **This build has not been tested on hardware.** The radio experiments below used earlier builds. Do not rely on DEV for sensitive location sharing.
+Field Kit is a modified version of WadaMesh for the original LILYGO T-Deck with GPS. It changes **who can request your location and when the radio will share it**. It keeps WadaMesh’s existing encryption.
+
+## Which version am I downloading?
+
+**Both install options below give you DEV.** The other labels tell you which earlier firmware we used for each test.
+
+- **DEV (Development build)** is the public version, `v0.1.0-dev.1`. We removed our deployment-specific settings and restored upstream radio defaults. It compiled and passed 128 software checks on a computer. **We haven’t tested this build on a physical T-Deck yet.**
+- **RC2 (Release Candidate 2)** was the second candidate we prepared for our own radios. We tested GPS reception and location permissions on actual T-Decks running RC2. It’s an earlier build, not a second download or a certification that DEV works on hardware.
+- **LAB (laboratory test builds)** used a fixed test position or simulated GPS input to make experiments repeatable. The three-radio experiment below used LAB, not RC2 or DEV.
+
+> **Experimental:** Use a spare T-Deck. Don’t rely on DEV for sensitive location sharing.
 
 ## Get Field Kit · v0.1.0-dev.1
 
-1. **Use the precompiled app** — [Read the installation checks](INSTALL.md), then [download the app-only binary](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/FieldKit-DEV-TDeck-app-only.bin). For a matching 16 MB layout with **app0 selected**. Not a factory image. **Do not erase flash or install at 0x0.**
+1. **Easy install — precompiled app, no compiler needed** — [Read the installation checks](INSTALL.md), then [download the app-only binary](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/FieldKit-DEV-TDeck-app-only.bin). For a matching 16 MB layout with **app0 selected**. Not a factory image. **Do not erase flash or install at 0x0.**
 2. **Build from source** — [Build instructions and host tests](BUILD.md) · [Already-patched source trees](https://github.com/zerodayjames/TDeck-FieldKit/releases/download/v0.1.0-dev.1/FieldKit-DEV-patched-source.tar.gz). No prebuilt binary required.
 
 [Release notes and checksums](https://github.com/zerodayjames/TDeck-FieldKit/releases/tag/v0.1.0-dev.1) · The radio defaults differ from our previous deployment. Check your region and privacy settings before transmitting.
@@ -28,7 +38,7 @@ That experiment used a synthetic position in a dedicated lab build. This post se
 | LAB · synthetic position | An approved contact recovered the test position. Revocation removed it, and restoring permission brought it back. A third receiver heard the same reply. | Request and reply behavior with a fixed test position, not a live GPS fix. |
 | Input LAB · controlled GPS | All 11 on-device cases passed. With a fresh fix, the public announcement and an unapproved reply both omitted coordinates. | Parser and cache behavior with simulated input, not a disconnected GPS cable. |
 | RC2 · earlier hardware build | Verified signed announcements before and after reboot, denied location to an unapproved requester, and checked local GPS acquisition and stop. | Specific device checks. Natural signal loss was inconclusive. No full positive three-radio capture on RC2. |
-| DEV · this source patch | Compiled for the original T-Deck. All 128 host checks passed again. | Build and software checks only. Radio delivery, upgrades and GPS behavior on DEV remain unverified. |
+| DEV · public development build | Compiled for the original T-Deck. All 128 host checks passed again. | Build and software checks only. Radio delivery, upgrades and GPS behavior on DEV remain unverified. |
 
 **Why the earlier results matter:** We applied this patch to clean, pinned upstream sources and compared the `wadamesh/src` and `meshcomod/src` trees with RC2. Both matched byte for byte. The build label, dependency paths and radio defaults changed. That makes the older tests relevant, but does not make these binaries interchangeable.
 
