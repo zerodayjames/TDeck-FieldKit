@@ -63,7 +63,7 @@ We provisioned test devices with distinct identities, GPS off and no location gr
 
 ## A pin needs a map
 
-The encrypted reply carries the position, not the map. We built and verified over a million offline tiles so the receiving T-Deck could show the terrain without asking a map server for the area being viewed. About 11.6 GB of images could occupy more than 34 GB on the wrong card layout. [How we built and verified the offline maps](OFFLINE-MAPS.md) covers the SD layout, storage calculation, privacy trade-offs and on-device checks without sharing our coverage area.
+The encrypted reply carries the position, not the map. We built and verified over a million offline tiles so the receiving T-Deck could show the terrain without asking a map server for the area being viewed. About 11.6 GB of images could occupy more than 34 GB on the wrong card layout. [Build your own offline maps](OFFLINE-MAPS.md) with a [browser download](OFFLINE-MAPS.md#option-1-browser-download) or the [USGS Topo Python helper](OFFLINE-MAPS.md#option-2-usgs-topo). Both routes include microSD setup, verification and troubleshooting.
 
 ## What happens when a friend asks for your position?
 
