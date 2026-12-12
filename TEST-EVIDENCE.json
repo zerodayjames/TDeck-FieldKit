@@ -1,0 +1,276 @@
+{
+  "scope": "Redacted historical results; no raw packets. LAB is not production RC2.",
+  "LAB_requests": {
+    "approved": [
+      "synthetic_response_verified",
+      28
+    ],
+    "unapproved": [
+      "unapproved_base_only_verified",
+      12
+    ],
+    "revoked": [
+      "revoked_base_only_verified",
+      12
+    ],
+    "restored": [
+      "synthetic_response_verified",
+      28
+    ],
+    "units": "status, decoded telemetry bytes including padding"
+  },
+  "LAB_observation": {
+    "matching_response_fingerprints": true,
+    "radio_bytes": 38,
+    "fixture_bytes_visible": false,
+    "member_verified": true,
+    "observer_telemetry_callbacks": 0
+  },
+  "RC2_host": {
+    "freshness": 57,
+    "wada-freshness": 57,
+    "policy": 9,
+    "migration": 5
+  },
+  "RC2_pilot": {
+    "pilot-public-advert": "signed_public_adverts_verified_before_after_reboot",
+    "unapproved-request": "unapproved_base_only_verified",
+    "settings-policy": "privacy_clamps_and_deny_persistence_verified",
+    "empty-channels": "both_empty_channel_send_paths_rejected",
+    "local-gps": "local_acquisition_and_explicit_stop_verified",
+    "gps-loss": "inconclusive_no_sustained_location_omission"
+  },
+  "input_LAB": {
+    "startup_without_input_omits_stored_location": true,
+    "bad_checksums_cannot_create_fix": true,
+    "valid_nmea_yields_exact_synthetic_fix": true,
+    "recent_fix_remains_eligible_during_short_silence": true,
+    "stopped_input_expires_after_30_seconds": true,
+    "fresh_input_recovers_after_expiry": true,
+    "invalid_fix_sentence_suppresses_location": true,
+    "continuing_bad_checksums_do_not_refresh_old_fix": true,
+    "stop_start_without_input_does_not_reuse_fix": true,
+    "recovery_after_stop_start": true,
+    "reboot_with_gps_enabled_and_no_input_omits_cached_fix": true
+  },
+  "input_LAB_radio": {
+    "local_fresh_fixture_verified": true,
+    "signed_public_advert_with_fresh_fix_omits_coordinates": true,
+    "unapproved_base_only_with_fresh_fix_verified": true
+  },
+  "baseline_host": [
+    "approved active synthetic position included",
+    "unapproved known contact receives base only, no position",
+    "GPS off suppresses position despite approved contact and stored coordinates",
+    "global location deny overrides contact grant",
+    "base deny suppresses entire reply",
+    "request mask can remove location but cannot grant it",
+    "allow-all bypasses contact location grant as configured",
+    "revoked permission suppresses subsequent position",
+    "baseline limitation: active flag permits stored coordinates without provider fix",
+    "baseline limitation: active flag permits stale coordinates without age check",
+    "displaced reply restores original stored position",
+    "11 cases passed; baseline limitations reproduced, not fixed"
+  ],
+  "synthetic_host": [
+    "approved active synthetic position included",
+    "unapproved known contact receives base only, no position",
+    "lab fixture emits synthetic position with hardware GPS off",
+    "global location deny overrides contact grant",
+    "base deny suppresses entire reply",
+    "request mask can remove location but cannot grant it",
+    "allow-all bypasses contact location grant as configured",
+    "revoked permission suppresses subsequent position",
+    "lab fixture does not depend on provider validity",
+    "lab fixture does not depend on provider age",
+    "fixture ignores displacement and stored coordinates; originals restored",
+    "fixture ignores all stored coordinate values",
+    "12 cases passed; fixture-only expectations; not production validation"
+  ],
+  "group_guard_host": [
+    "38 core cases passed (baseline reproduces unsafe zero-key acceptance)",
+    "38 core cases passed (patched rejects zero AES keys before allocation/encryption)",
+    "3 companion guard cases passed"
+  ],
+  "AES_host": "NIST AES vector and roundtrip passed; repeated blocks repeat; first-block change leaves later ciphertext unchanged",
+  "chat_observation": [
+    {
+      "bytes": 37,
+      "fixture_visible_in_raw": false,
+      "authenticated_fixture_match": true,
+      "authentication_tag_bits": 16
+    },
+    {
+      "bytes": 53,
+      "fixture_visible_in_raw": false,
+      "authenticated_fixture_match": true,
+      "authentication_tag_bits": 16
+    }
+  ],
+  "RC2_assertions": {
+    "freshness": [
+      [
+        "startup has no transmit-eligible fix",
+        "begin/reset do not revive stored parser position",
+        "real parser accepts synthetic GGA as fresh",
+        "unreleased candidate suppresses even fresh permitted position",
+        "permission absent suppresses location",
+        "GPS off suppresses location",
+        "non-position sentence does not refresh position age",
+        "bad checksum cannot refresh position age",
+        "UART silence expires provider and cached location",
+        "new valid fix recovers freshness",
+        "explicit invalid fix suppresses reply immediately",
+        "valid fix can recover after invalid status",
+        "stop invalidates transmit freshness even without power pin",
+        "restart requires a newly parsed fix",
+        "reset invalidates old fix",
+        "parser clear invalidates freshness",
+        "valid RMC refreshes position age",
+        "provider permits exact freshness boundary",
+        "provider expires one millisecond beyond boundary",
+        "provider freshness survives normal clock rollover",
+        "invalid RMC cannot authorize a location",
+        "unsampled stored coordinates cannot transmit",
+        "cached fix age includes age when sampled at exact limit",
+        "fresh provider cannot make stale cached coordinates fresh",
+        "expired cache remains invalid after clock wrap-like value",
+        "monotonic subtraction handles ordinary millis rollover",
+        "explicit cache invalidation fails closed",
+        "unsupported provider freshness cannot authorize position",
+        "28 cases passed"
+      ],
+      [
+        "startup has no transmit-eligible fix",
+        "begin/reset do not revive stored parser position",
+        "real parser accepts synthetic GGA as fresh",
+        "released test variant allows fresh permitted position",
+        "sensor samples parsed position",
+        "permission absent suppresses location",
+        "GPS off suppresses location",
+        "non-position sentence does not refresh position age",
+        "bad checksum cannot refresh position age",
+        "UART silence expires provider and cached location",
+        "new valid fix recovers freshness",
+        "explicit invalid fix suppresses reply immediately",
+        "valid fix can recover after invalid status",
+        "stop invalidates transmit freshness even without power pin",
+        "restart requires a newly parsed fix",
+        "reset invalidates old fix",
+        "parser clear invalidates freshness",
+        "valid RMC refreshes position age",
+        "provider permits exact freshness boundary",
+        "provider expires one millisecond beyond boundary",
+        "provider freshness survives normal clock rollover",
+        "invalid RMC cannot authorize a location",
+        "unsampled stored coordinates cannot transmit",
+        "cached fix age includes age when sampled at exact limit",
+        "fresh provider cannot make stale cached coordinates fresh",
+        "expired cache remains invalid after clock wrap-like value",
+        "monotonic subtraction handles ordinary millis rollover",
+        "explicit cache invalidation fails closed",
+        "unsupported provider freshness cannot authorize position",
+        "29 cases passed"
+      ]
+    ],
+    "wada-freshness": [
+      [
+        "startup has no transmit-eligible fix",
+        "begin/reset do not revive stored parser position",
+        "real parser accepts synthetic GGA as fresh",
+        "unreleased candidate suppresses even fresh permitted position",
+        "permission absent suppresses location",
+        "GPS off suppresses location",
+        "non-position sentence does not refresh position age",
+        "bad checksum cannot refresh position age",
+        "UART silence expires provider and cached location",
+        "new valid fix recovers freshness",
+        "explicit invalid fix suppresses reply immediately",
+        "valid fix can recover after invalid status",
+        "stop invalidates transmit freshness even without power pin",
+        "restart requires a newly parsed fix",
+        "reset invalidates old fix",
+        "parser clear invalidates freshness",
+        "valid RMC refreshes position age",
+        "provider permits exact freshness boundary",
+        "provider expires one millisecond beyond boundary",
+        "provider freshness survives normal clock rollover",
+        "invalid RMC cannot authorize a location",
+        "unsampled stored coordinates cannot transmit",
+        "cached fix age includes age when sampled at exact limit",
+        "fresh provider cannot make stale cached coordinates fresh",
+        "expired cache remains invalid after clock wrap-like value",
+        "monotonic subtraction handles ordinary millis rollover",
+        "explicit cache invalidation fails closed",
+        "unsupported provider freshness cannot authorize position",
+        "28 cases passed"
+      ],
+      [
+        "startup has no transmit-eligible fix",
+        "begin/reset do not revive stored parser position",
+        "real parser accepts synthetic GGA as fresh",
+        "released test variant allows fresh permitted position",
+        "sensor samples parsed position",
+        "permission absent suppresses location",
+        "GPS off suppresses location",
+        "non-position sentence does not refresh position age",
+        "bad checksum cannot refresh position age",
+        "UART silence expires provider and cached location",
+        "new valid fix recovers freshness",
+        "explicit invalid fix suppresses reply immediately",
+        "valid fix can recover after invalid status",
+        "stop invalidates transmit freshness even without power pin",
+        "restart requires a newly parsed fix",
+        "reset invalidates old fix",
+        "parser clear invalidates freshness",
+        "valid RMC refreshes position age",
+        "provider permits exact freshness boundary",
+        "provider expires one millisecond beyond boundary",
+        "provider freshness survives normal clock rollover",
+        "invalid RMC cannot authorize a location",
+        "unsampled stored coordinates cannot transmit",
+        "cached fix age includes age when sampled at exact limit",
+        "fresh provider cannot make stale cached coordinates fresh",
+        "expired cache remains invalid after clock wrap-like value",
+        "monotonic subtraction handles ordinary millis rollover",
+        "explicit cache invalidation fails closed",
+        "unsupported provider freshness cannot authorize position",
+        "29 cases passed"
+      ]
+    ],
+    "policy": [
+      [
+        "chosen approved contact receives permitted sensor output",
+        "chosen unapproved contact gets base only",
+        "Anyone mode cannot bypass chosen-contact policy even for approved identity",
+        "Anyone mode does not grant strangers location",
+        "Never overrides contact grant",
+        "revoked grant suppresses next position",
+        "request mask can remove location",
+        "base deny suppresses response",
+        "favorite flag is not location permission",
+        "9 policy cases passed"
+      ]
+    ],
+    "profile": [
+      [
+        "initial migration sets only map and keyboard profile fields",
+        "later configuration load preserves owner's subsequent choices",
+        "failed config flush cannot mark migration complete",
+        "migration can retry after failed persistence",
+        "failed marker write leaves migration retryable"
+      ]
+    ]
+  },
+  "DEV": {
+    "compiled": true,
+    "hardware_tested": false,
+    "RC2_src_trees_match": true,
+    "host_passed": {
+      "generic": 57,
+      "WadaNMEA": 57,
+      "policy": 9,
+      "migration": 5
+    }
+  }
+}

@@ -1,0 +1,580 @@
+--- a/meshcomod/src/Mesh.cpp
++++ b/meshcomod/src/Mesh.cpp
+@@ -541,6 +541,12 @@
+   if (!(type == PAYLOAD_TYPE_GRP_TXT || type == PAYLOAD_TYPE_GRP_DATA)) return NULL;   // invalid type
+   if (data_len + 1 + CIPHER_BLOCK_SIZE-1 > MAX_PACKET_PAYLOAD) return NULL; // too long
+ 
++  // A missing AES key must never produce a publicly decryptable group packet.
++  // Check the actual encryption-key bytes, not just the full HMAC secret.
++  uint8_t key_bits = 0;
++  for (size_t i = 0; i < CIPHER_KEY_SIZE; ++i) key_bits |= channel.secret[i];
++  if (key_bits == 0) return NULL;
++
+   Packet* packet = obtainNewPacket();
+   if (packet == NULL) {
+     MESH_DEBUG_PRINTLN("%s Mesh::createGroupDatagram(): error, packet pool empty", getLogDateTime());
+--- a/meshcomod/src/helpers/BaseChatMesh.cpp
++++ b/meshcomod/src/helpers/BaseChatMesh.cpp
+@@ -38,6 +38,10 @@
+ }
+ 
+ mesh::Packet* BaseChatMesh::createSelfAdvert(const char* name, double lat, double lon) {
++#if defined(FIELDKIT_SYNTHETIC_LOCATION_TEST) || defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  // Field-kit policy: public self adverts never carry coordinates.
++  return createSelfAdvert(name);
++#else
+   uint8_t app_data[MAX_ADVERT_DATA_SIZE];
+   uint8_t app_data_len;
+   {
+@@ -46,6 +50,7 @@
+   }
+ 
+   return createAdvert(self_id, app_data, app_data_len);
++#endif
+ }
+ 
+ void BaseChatMesh::sendAckTo(const ContactInfo& dest, const uint8_t* ack_hash, uint8_t ack_len) {
+--- a/meshcomod/src/helpers/SensorManager.h
++++ b/meshcomod/src/helpers/SensorManager.h
+@@ -18,6 +18,7 @@
+   virtual bool begin() { return false; }
+   virtual bool querySensors(uint8_t requester_permissions, CayenneLPP& telemetry) { return false; }
+   virtual void loop() { }
++  virtual void invalidateLocationTelemetry() { }
+   virtual int getNumSettings() const { return 0; }
+   virtual const char* getSettingName(int i) const { return NULL; }
+   virtual const char* getSettingValue(int i) const { return NULL; }
+--- a/meshcomod/src/helpers/sensors/EnvironmentSensorManager.cpp
++++ b/meshcomod/src/helpers/sensors/EnvironmentSensorManager.cpp
+@@ -694,9 +694,14 @@
+ bool EnvironmentSensorManager::querySensors(uint8_t requester_permissions, CayenneLPP& telemetry) {
+   next_available_channel = TELEM_CHANNEL_SELF + 1;
+ 
+-  if (requester_permissions & TELEM_PERM_LOCATION && gps_active) {
++#if ENV_INCLUDE_GPS
++  if ((requester_permissions & TELEM_PERM_LOCATION) && gps_active &&
++      _position_freshness.fresh(millis(), _location->getFixAgeMs(), 30000U)) {
++#if !defined(FIELDKIT_PRIVATE_LOCATION_POLICY) || (defined(FIELDKIT_LOCATION_TX_RELEASED) && FIELDKIT_LOCATION_TX_RELEASED)
+     telemetry.addGPS(TELEM_CHANNEL_SELF, node_lat, node_lon, node_altitude);
+-  }
++#endif
++  }
++#endif
+ 
+   if (requester_permissions & TELEM_PERM_ENVIRONMENT) {
+     for (int i = 0; i < _active_sensor_count; i++) {
+@@ -914,6 +919,7 @@
+ #endif
+ 
+ void EnvironmentSensorManager::start_gps() {
++  _position_freshness.invalidate();
+   gps_active = true;
+   #ifdef RAK_WISBLOCK_GPS
+     #ifndef RAK_3401
+@@ -932,6 +938,7 @@
+ }
+ 
+ void EnvironmentSensorManager::stop_gps() {
++  _position_freshness.invalidate();
+   gps_active = false;
+   #ifdef RAK_WISBLOCK_GPS
+     #ifndef RAK_3401 // rak3401 shouldn't turn off WB_IO2 as it powers the PA
+@@ -956,6 +963,7 @@
+   static unsigned long next_gps_update = 0;
+   if (gps_active) {
+     _location->loop();
++    _position_freshness.fresh(millis(), _location->getFixAgeMs(), 30000U);
+   }
+   if ((long)(millis() - next_gps_update) > 0) {
+ 
+@@ -966,6 +974,7 @@
+       node_lon = ((double)_location->getLongitude())/1000000.;
+       MESH_DEBUG_PRINTLN("lat %f lon %f", node_lat, node_lon);
+       node_altitude = ((double)_location->getAltitude()) / 1000.0;
++      _position_freshness.record(millis(), _location->getFixAgeMs());
+       MESH_DEBUG_PRINTLN("lat %f lon %f alt %f", node_lat, node_lon, node_altitude);
+     }
+     #else
+@@ -974,6 +983,7 @@
+       node_lon = ((double)_location->getLongitude())/1000000.;
+       MESH_DEBUG_PRINTLN("lat %f lon %f", node_lat, node_lon);
+       node_altitude = ((double)_location->getAltitude()) / 1000.0;
++      _position_freshness.record(millis(), _location->getFixAgeMs());
+       MESH_DEBUG_PRINTLN("lat %f lon %f alt %f", node_lat, node_lon, node_altitude);
+     }
+     #endif
+--- a/meshcomod/src/helpers/sensors/EnvironmentSensorManager.h
++++ b/meshcomod/src/helpers/sensors/EnvironmentSensorManager.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <Mesh.h>
++#include "LocationFreshness.h"
+ #include <helpers/SensorManager.h>
+ #include <helpers/sensors/LocationProvider.h>
+ 
+@@ -19,6 +20,7 @@
+   int          _active_sensor_count = 0;
+   uint8_t      next_available_channel = TELEM_CHANNEL_SELF + 1;
+ 
++  LocationFreshness _position_freshness;
+   bool     gps_detected = false;
+   bool     gps_active = false;
+   uint32_t gps_update_interval_sec = 1;
+@@ -35,6 +37,7 @@
+   #endif
+ 
+ public:
++  void invalidateLocationTelemetry() override { _position_freshness.invalidate(); }
+   #if ENV_INCLUDE_GPS
+   EnvironmentSensorManager(LocationProvider &location): _location(&location){};
+   LocationProvider* getLocationProvider() { return _location; }
+--- /dev/null
++++ b/meshcomod/src/helpers/sensors/LocationFreshness.h
+@@ -0,0 +1,19 @@
++#pragma once
++#include <stdint.h>
++// Monotonic freshness of the cached coordinate sample, not of unrelated UART data.
++class LocationFreshness {
++  bool seen = false;
++  uint32_t sampled_ms = 0, age_at_sample = UINT32_MAX;
++public:
++  void invalidate() { seen = false; }
++  void record(uint32_t now, uint32_t fix_age) {
++    sampled_ms = now; age_at_sample = fix_age; seen = fix_age != UINT32_MAX;
++  }
++  bool fresh(uint32_t now, uint32_t provider_age, uint32_t limit) {
++    if (!seen || provider_age > limit || age_at_sample > limit ||
++        (uint32_t)(now - sampled_ms) > limit - age_at_sample) {
++      seen = false; return false;
++    }
++    return true;
++  }
++};
+--- a/meshcomod/src/helpers/sensors/LocationProvider.h
++++ b/meshcomod/src/helpers/sensors/LocationProvider.h
+@@ -17,6 +17,8 @@
+     virtual long getAltitude() = 0;
+     virtual long satellitesCount() = 0;
+     virtual bool isValid() = 0;
++    // Unknown/unsupported freshness must fail closed.
++    virtual uint32_t getFixAgeMs() { return UINT32_MAX; }
+     virtual long getTimestamp() = 0;
+     virtual void sendSentence(const char * sentence);
+     virtual bool waitFor(const char* prefix, uint32_t timeout_ms) { return false; }
+--- a/meshcomod/src/helpers/sensors/MicroNMEALocationProvider.h
++++ b/meshcomod/src/helpers/sensors/MicroNMEALocationProvider.h
+@@ -75,6 +75,8 @@
+     bool _uart_seen = false;
+     bool _nmea_seen = false;
+     bool _fix_seen = false;
++    bool _telemetry_fix_seen = false;
++    bool _telemetry_running = false;
+ 
+     static uint32_t ageMs(unsigned long timestamp) {
+         return (uint32_t)(millis() - timestamp);
+@@ -114,6 +116,7 @@
+ 
+     void begin() override {
+         _begin_calls++;
++        _telemetry_running = true; _telemetry_fix_seen = false;
+         claim();
+         if (_pin_en != -1) {
+             digitalWrite(_pin_en, GPS_EN_ACTIVE);
+@@ -124,6 +127,7 @@
+     }
+ 
+     void reset() override {
++        _telemetry_fix_seen = false;
+         if (_pin_reset != -1) {
+             digitalWrite(_pin_reset, GPS_RESET_ACTIVE);
+             delay(10);
+@@ -138,6 +142,7 @@
+ 
+     void stop() override {
+         _stop_calls++;
++        _telemetry_running = false; _telemetry_fix_seen = false;
+         if (_pin_en != -1) {
+             digitalWrite(_pin_en, !GPS_EN_ACTIVE);
+         }
+@@ -157,7 +162,7 @@
+         }
+     }
+ 
+-    void syncTime() override { nmea.clear(); LocationProvider::syncTime(); }
++    void syncTime() override { _telemetry_fix_seen = false; nmea.clear(); LocationProvider::syncTime(); }
+     long getLatitude() override { return nmea.getLatitude(); }
+     long getLongitude() override { return nmea.getLongitude(); }
+     long getAltitude() override { 
+@@ -167,6 +172,12 @@
+     }
+     long satellitesCount() override { return nmea.getNumSatellites(); }
+     bool isValid() override { return nmea.isValid(); }
++    uint32_t getFixAgeMs() override {
++        if (!_telemetry_running || !_telemetry_fix_seen || !isEnabled() || !nmea.isValid()) return UINT32_MAX;
++        uint32_t age = ageMs(_last_fix_ms);
++        if (age > 30000U) { _telemetry_fix_seen = false; return UINT32_MAX; }
++        return age;
++    }
+ 
+     long getTimestamp() override { 
+         DateTime dt(nmea.getYear(), nmea.getMonth(),nmea.getDay(),nmea.getHour(),nmea.getMinute(),nmea.getSecond());
+@@ -227,6 +238,7 @@
+                         (strcmp(message_id, "GGA") == 0 || strcmp(message_id, "RMC") == 0)) {
+                         _last_fix_ms = millis();
+                         _fix_seen = true;
++                        _telemetry_fix_seen = _telemetry_running;
+                     }
+                 } else {
+                     _nmea_checksum_bad++;
+@@ -234,6 +246,8 @@
+             }
+         }
+ 
++        // Latch expiry during regular polling so rollover cannot revive an old fix.
++        if (_telemetry_fix_seen && (!nmea.isValid() || ageMs(_last_fix_ms) > 30000U)) _telemetry_fix_seen = false;
+         if (!isValid()) time_valid = 0;
+ 
+         if ((long)(millis() - next_check) > 0) {
+--- a/wadamesh/platformio.ini
++++ b/wadamesh/platformio.ini
+@@ -543,6 +543,9 @@
+ custom_lvgl_iram = lv_draw_sw_blend.c, lv_draw_label.c   ; their hot loops in IRAM: ~8% less a frame, ~6 KB internal RAM
+ 
+ build_flags =
++  -D FIELDKIT_PRIVATE_LOCATION_POLICY=1
++  -D FIELDKIT_LOCATION_TX_RELEASED=1
++  -D FIRMWARE_VERSION='"FIELDKIT DEV"'
+   ; 1.17 core: ESP32Board.cpp includes <target.h> -> MicroNMEALocationProvider.h (header-only
+   ; provider), so MicroNMEA never chains into the core lib's LDF scope -- hand it the path.
+   -I"${platformio.libdeps_dir}/${this.__env__}/MicroNMEA/src"
+@@ -680,7 +683,7 @@
+   +<../variants/lilygo_tdeck/*.cpp>
+ 
+ lib_deps =
+-  https://github.com/ALLFATHER-BV/meshcomod.git#core-v1.18.0
++  file://../meshcomod
+   SPI
+   Wire
+   jgromes/RadioLib @ ^7.6.0
+--- a/wadamesh/src/MyMesh.cpp
++++ b/wadamesh/src/MyMesh.cpp
+@@ -2794,10 +2794,15 @@
+   if (sections & 0x04) {  // position
+     JsonObjectConst ps = root["position_settings"].as<JsonObjectConst>();
+     if (!ps.isNull()) {
++      if (!ps["latitude"].isNull() || !ps["longitude"].isNull()) sensors.invalidateLocationTelemetry();
+       if (!ps["latitude"].isNull())  { sensors.node_lat = ps["latitude"].as<double>(); prefs_dirty = true; }
+       if (!ps["longitude"].isNull()) { sensors.node_lon = ps["longitude"].as<double>(); prefs_dirty = true; }
+     }
+   }
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  _prefs.advert_loc_policy = ADVERT_LOC_NONE;
++  if (_prefs.telemetry_mode_loc != TELEM_MODE_ALLOW_FLAGS) _prefs.telemetry_mode_loc = TELEM_MODE_DENY;
++#endif
+   if (prefs_dirty && !savePrefs() && out_saved) *out_saved = false;
+ 
+   int nch = 0;
+@@ -3604,6 +3609,12 @@
+       permissions |= cp & TELEM_PERM_ENVIRONMENT;
+     }
+ 
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++    // Never promote an imported/accidental Anyone setting to public permission.
++    if (_prefs.telemetry_mode_loc != TELEM_MODE_ALLOW_FLAGS || !(cp & TELEM_PERM_LOCATION)) {
++      permissions &= ~TELEM_PERM_LOCATION;
++    }
++#endif
+     uint8_t perm_mask = ~(data[1]);    // NEW: first reserved byte (of 4), is now inverse mask to apply to permissions
+     permissions &= perm_mask;
+ 
+@@ -4190,6 +4201,11 @@
+ 
+   // load persisted prefs
+   _store->loadPrefs(_prefs, sensors.node_lat, sensors.node_lon);
++
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  _prefs.advert_loc_policy = ADVERT_LOC_NONE;
++  if (_prefs.telemetry_mode_loc != TELEM_MODE_ALLOW_FLAGS) _prefs.telemetry_mode_loc = TELEM_MODE_DENY;
++#endif
+ 
+   // sanitise bad pref values
+   _prefs.rx_delay_base = constrain(_prefs.rx_delay_base, 0, 20.0f);
+@@ -4636,7 +4652,7 @@
+     int payload_len = (len > (size_t)i) ? (int)(len - i) : 0;
+ 
+     ChannelDetails channel;
+-    if (!getChannel(channel_idx, channel)) {
++    if (!getChannel(channel_idx, channel) || !channelSlotConfigured(channel)) {
+       writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
+     } else if (data_type == DATA_TYPE_RESERVED) {
+       writeErrFrame(ERR_CODE_ILLEGAL_ARG);
+@@ -4688,6 +4704,7 @@
+       memcpy(&alt, &cmd_frame[9], 4); // for FUTURE support
+     }
+     if (lat <= 90 * 1E6 && lat >= -90 * 1E6 && lon <= 180 * 1E6 && lon >= -180 * 1E6) {
++      sensors.invalidateLocationTelemetry();
+       sensors.node_lat = ((double)lat) / 1000000.0;
+       sensors.node_lon = ((double)lon) / 1000000.0;
+       savePrefs();
+@@ -5006,6 +5023,10 @@
+         }
+       }
+     }
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  _prefs.advert_loc_policy = ADVERT_LOC_NONE;
++  if (_prefs.telemetry_mode_loc != TELEM_MODE_ALLOW_FLAGS) _prefs.telemetry_mode_loc = TELEM_MODE_DENY;
++#endif
+     savePrefs();
+     writeOKFrame();
+   } else if (cmd_frame[0] == CMD_SET_PATH_HASH_MODE && cmd_frame[1] == 0 && len >= 3) {
+--- a/wadamesh/src/helpers/WadaNmeaLocationProvider.h
++++ b/wadamesh/src/helpers/WadaNmeaLocationProvider.h
+@@ -45,6 +45,8 @@
+   int _pin_en;
+   unsigned long next_check = 0;
+   long time_valid = 0;
++  bool _telemetry_running = false, _telemetry_fix_seen = false;
++  uint32_t _telemetry_fix_ms = 0;
+   unsigned long _last_time_sync = 0;
+   HardwareSerial* _probe_serial = nullptr;
+   int8_t _probe_rx = -1;
+@@ -86,7 +88,7 @@
+       _probe_serial->end();
+       _probe_serial->setPins(_probe_rx, _probe_tx);
+       _probe_serial->begin(candidate);
+-      nmea.clear();
++      nmea.clear(); _telemetry_fix_seen = false;
+       time_valid = 0;
+       _active_baud = candidate;
+       _probe_deadline_ms = millis() + BAUD_PROBE_INTERVAL_MS;
+@@ -192,6 +194,7 @@
+   }
+ 
+   void begin() override {
++    _telemetry_running = true; _telemetry_fix_seen = false;
+     claim();
+     // Whatever the parser holds is from before the receiver stopped: its fix flag, its date
+     // and its time of day. Left in place, loop() saw "valid for > 2 s" at once and, with the
+@@ -199,7 +202,7 @@
+     // moment the receiver went to rest. With the GPS saver resting it 2 to 30 minutes at a
+     // time, that is the clock running behind by up to half an hour (Discord, ThinkNode M9).
+     // A cleared parser needs three seconds of FRESH valid sentences before it sets the clock.
+-    nmea.clear();
++    nmea.clear(); _telemetry_fix_seen = false;
+     time_valid = 0;
+     // What waited in the UART while the receiver rested is old news, and it would read as
+     // the stream being back before the receiver has woken.
+@@ -224,6 +227,7 @@
+   }
+ 
+   void reset() override {
++    _telemetry_fix_seen = false;
+     if (_pin_reset != -1) {
+       digitalWrite(_pin_reset, GPS_RESET_ACTIVE);
+       delay(10);
+@@ -232,6 +236,7 @@
+   }
+ 
+   void stop() override {
++    _telemetry_running = false; _telemetry_fix_seen = false;
+     if (_pin_en != -1) digitalWrite(_pin_en, !_en_active);
+     // LOW, not GPS_RESET_ACTIVE — the zero-current park level for both reset
+     // circuits (see the constructor comment; on the M9 "asserted" = GPIO HIGH
+@@ -251,7 +256,7 @@
+     return true;  // no enable pin, so it must be active
+   }
+ 
+-  void syncTime() override { nmea.clear(); LocationProvider::syncTime(); }
++  void syncTime() override { nmea.clear(); _telemetry_fix_seen = false; LocationProvider::syncTime(); }
+   long getLatitude() override { return nmea.getLatitude(); }
+   long getLongitude() override { return nmea.getLongitude(); }
+   long getAltitude() override {
+@@ -261,6 +266,12 @@
+   }
+   long satellitesCount() override { return nmea.getNumSatellites(); }
+   bool isValid() override { return nmea.isValid(); }
++  uint32_t getFixAgeMs() override {
++    if (!_telemetry_running || !_telemetry_fix_seen || !isEnabled() || !nmea.isValid()) return UINT32_MAX;
++    uint32_t age = (uint32_t)(millis() - _telemetry_fix_ms);
++    if (age > 30000U) { _telemetry_fix_seen = false; return UINT32_MAX; }
++    return age;
++  }
+ 
+   long getTimestamp() override {
+     DateTime dt(nmea.getYear(), nmea.getMonth(), nmea.getDay(), nmea.getHour(), nmea.getMinute(),
+@@ -311,11 +322,17 @@
+       Serial.print(c);
+ #endif
+       const bool sentence_end = c == '\r' || c == '\n';
+-      nmea.process(c);
++      bool parsed = nmea.process(c);
+       if (sentence_end) {
+         const char* sentence = nmea.getSentence();
+-        if (sentence && sentence[0] == '$' && MicroNMEA::testChecksum(sentence))
++        if (sentence && sentence[0] == '$' && MicroNMEA::testChecksum(sentence)) {
+           noteValidSentence();
++          const char* id = nmea.getMessageID();
++          if (parsed && nmea.isValid() && (strcmp(id, "GGA") == 0 || strcmp(id, "RMC") == 0)) {
++            _telemetry_fix_ms = millis();
++            _telemetry_fix_seen = _telemetry_running;
++          }
++        }
+       }
+     }
+ 
+@@ -323,6 +340,7 @@
+         (int32_t)(millis() - _probe_deadline_ms) >= 0)
+       probeNextBaud();
+ 
++    if (_telemetry_fix_seen && (!nmea.isValid() || (uint32_t)(millis() - _telemetry_fix_ms) > 30000U)) _telemetry_fix_seen = false;
+     if (!isValid()) time_valid = 0;
+ 
+     if ((long)(millis() - next_check) > 0) {
+--- a/wadamesh/src/helpers/esp32/TouchPrefsStore.cpp
++++ b/wadamesh/src/helpers/esp32/TouchPrefsStore.cpp
+@@ -249,6 +249,22 @@
+ // with the namespace already open (RO is fine for the load + legacy reads; the
+ // migration write reopens RW via cfgFlush). Idempotent: a no-op after the first
+ // successful run because "cfg" then exists.
++// Apply shared map/keyboard defaults once per device; later name/chat edits do not touch them.
++static void cfgApplyFieldKitProfile() {
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  if (s_prefs.getBool("fk_base_v1", false)) return;
++  s_cfg.tiles_from_sd = 1;
++  s_cfg.kb_force_legacy = 1;
++  if (!cfgFlush()) return;
++  s_prefs.end();
++  if (s_prefs.begin(TOUCH_NS, false)) {
++    s_prefs.putBool("fk_base_v1", true);
++    s_prefs.end();
++  }
++  s_begun = s_prefs.begin(TOUCH_NS, true);
++#endif
++}
++
+ static void cfgLoadOrMigrate() {
+   if (s_cfg_loaded) return;
+   cfgSetDefaults(s_cfg);
+@@ -411,7 +427,8 @@
+         s_cfg.magic = TOUCH_CFG_MAGIC;
+         cfgFlush();                // rewrite with new fields defaulted-in
+       }
+-      s_cfg_loaded = true;
++      cfgApplyFieldKitProfile();
++  s_cfg_loaded = true;
+       return;
+     }
+     // Garbage / short / wrong-magic read -> fall through and re-derive from
+@@ -468,6 +485,7 @@
+     }
+     s_begun = s_prefs.begin(TOUCH_NS, true);
+   }
++  cfgApplyFieldKitProfile();
+   s_cfg_loaded = true;
+ }
+ 
+--- a/wadamesh/src/ui-touch/UITask.cpp
++++ b/wadamesh/src/ui-touch/UITask.cpp
+@@ -15986,9 +15986,16 @@
+         mapPickStart();   // closes this page with popupClose (deferred delete), so safe from its own tap
+       });
+     NodePrefs* pol = the_mesh.getNodePrefs();
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++    g_set_modal.share_loc_sw = setSwitchRow(c, "Share location in advert",
++        "Public adverts never include your location. Approve private replies in a contact's menu.",
++        false, savePolicyCb);
++    lv_obj_add_state(g_set_modal.share_loc_sw, LV_STATE_DISABLED);
++#else
+     g_set_modal.share_loc_sw = setSwitchRow(c, "Share location in advert",
+                                             "Adverts reach every node in range, unencrypted. GPS > Location privacy can shift the position they carry.",
+                                             pol && pol->advert_loc_policy, savePolicyCb);   // applies on toggle
++#endif
+   }
+ 
+   // The identity behind the name: the public key, and the QR that hands it over. The
+@@ -16505,10 +16512,17 @@
+     lv_obj_t* c = setCard("Location sharing");
+     uint8_t lm = prefs ? prefs->telemetry_mode_loc : TELEM_MODE_DENY;
+     if (lm > TELEM_MODE_ALLOW_ALL) lm = TELEM_MODE_DENY;
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++    if (lm != TELEM_MODE_ALLOW_FLAGS) lm = TELEM_MODE_DENY;
++    const char* who[] = { TR("Never"), TR("Chosen contacts only") };
++    constexpr int location_choices = 2;
++#else
+     const char* who[] = { TR("Never"), TR("Chosen contacts only"), TR("Anyone who asks") };
++    constexpr int location_choices = 3;
++#endif
+     setChoiceRow(c, "Share my location when asked",
+                  "Sent only when that contact asks, encrypted to them. Nothing is broadcast. Needs \"Answer telemetry requests\" on. Pick contacts in a contact's menu.",
+-                 who, 3, lm, locTelemetryPickCb);
++                 who, location_choices, lm, locTelemetryPickCb);
+ #if defined(ESP32)
+     // The advert displacement (#399) applies to an answer too, but an answer goes only
+     // to a contact you granted it, so the true fix for them is a fair choice to offer
+@@ -37680,6 +37694,9 @@
+ // tile was queued recently. Called from renderMapTiles after a SPIFFS
+ // miss; the actual fetch happens off-thread.
+ static void queueTileForFetch(uint8_t z, int32_t x, int32_t y) {
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  return; // Offline map profile: do not disclose viewed tiles to a server.
++#endif
+   // Boards with a microSD backend fetch whenever SOME cache is mounted, and the
+   // destination follows whatever s_tile_fs currently points at: the card in
+   // microSD-tile mode (downloads merge into the SD library, #20), or the
+@@ -37727,6 +37744,9 @@
+ // anything already cached, and because it runs *after* the visible tiles are
+ // queued, FIFO ordering means the tiles you're actually looking at download first.
+ static void queueZoomPackForCenter() {
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  return; // Offline map profile: do not disclose viewed tiles to a server.
++#endif
+   if (s_map_center_lat == 0.0 && s_map_center_lon == 0.0) return;
+   if (!s_tiles_fs_ready) return;
+   // This runs on the UI thread (core 0), so it must do NO filesystem work. The
+@@ -38250,6 +38270,9 @@
+ // Can a download still bring a tile that is not on storage? Then the map waits for it,
+ // as before, rather than drawing a stand-in the arriving tile would have to replace.
+ static bool mapTileFetchCanFill() {
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  return false; // Offline map profile: do not disclose viewed tiles to a server.
++#endif
+ #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+   return WiFi.status() == WL_CONNECTED;
+ #else
+@@ -78883,6 +78906,7 @@
+ 
+ bool UITask::setPosition(double lat, double lon) {
+   if (!_sensors) return false;
++  _sensors->invalidateLocationTelemetry();
+   _sensors->node_lat = lat;
+   _sensors->node_lon = lon;
+   // A manual edit is authoritative: keep the GPS auto-persist baseline in sync so
+@@ -79025,6 +79049,7 @@
+   if (la == 0.0 && lo == 0.0) return;   // ignore a not-yet-populated fix
+   _gps_had_fix = true;
+   // Live update — the profile modal and the next advert both read node_lat/lon.
++  if (_sensors->node_lat != la || _sensors->node_lon != lo) _sensors->invalidateLocationTelemetry();
+   _sensors->node_lat = la;
+   _sensors->node_lon = lo;
+   // Persist only when moved meaningfully (~11 m) and at most once / 2 min, so we
+@@ -79065,6 +79090,9 @@
+ 
+ void UITask::setAdvertLocationPolicy(uint8_t policy) {
+   if (!_node_prefs) return;
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  policy = ADVERT_LOC_NONE;
++#endif
+   _node_prefs->advert_loc_policy = policy;
+   the_mesh.savePrefs();
+ }
+@@ -79088,6 +79116,9 @@
+ void UITask::setLocationTelemetryMode(uint8_t mode) {
+   if (!_node_prefs) return;
+   if (mode > TELEM_MODE_ALLOW_ALL) mode = TELEM_MODE_DENY;
++#if defined(FIELDKIT_PRIVATE_LOCATION_POLICY)
++  if (mode != TELEM_MODE_ALLOW_FLAGS) mode = TELEM_MODE_DENY;
++#endif
+   _node_prefs->telemetry_mode_loc = mode;
+   // MeshCore answers a telemetry request at all only when the BASE permission is set,
+   // so location would silently never be sent with the master switch off. Turning
