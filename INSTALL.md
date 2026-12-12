@@ -1,6 +1,6 @@
 # Option 1 · Test the precompiled DEV app
 
-[Private prerelease v0.1.0-dev.1](https://github.com/zerodayjames/TDeck-FieldKit/releases/tag/v0.1.0-dev.1) · [Option 2: build from source](BUILD.md)
+[Experimental prerelease v0.1.0-dev.1](https://github.com/zerodayjames/TDeck-FieldKit/releases/tag/v0.1.0-dev.1) · [Option 2: build from source](BUILD.md)
 
 **App update only.** This is not a merged USB image or a generic web-flasher download. It omits the bootloader, partition table, OTA selection, maps and personal configuration. Do not use on a blank board, T-Deck Pro, an unknown layout, or a device you depend on. DEV has passed host checks only.
 

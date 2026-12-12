@@ -2,7 +2,7 @@
 
 ## DEV: what we repeated before sharing this patch
 
-We checked patch application against the two pinned archives, compared both firmware source trees against RC2, built `LilyGo_TDeck_companion_radio_touch` and reran the four host suites. The test totals below count individual checks, not independent field trials. Our local DEV app SHA-256 was `6ee6cfc074767e5eeee802f60b9679d05e67d5d3c88390bd58bf18f40a7ab3bc`. This identifies the app-only binary provided for private testing in `v0.1.0-dev.1`. We verified its image checksum and validation hash offline. No DEV hardware test is claimed.
+We checked patch application against the two pinned archives, compared both firmware source trees against RC2, built `LilyGo_TDeck_companion_radio_touch` and reran the four host suites. The test totals below count individual checks, not independent field trials. Our local DEV app SHA-256 was `6ee6cfc074767e5eeee802f60b9679d05e67d5d3c88390bd58bf18f40a7ab3bc`. This identifies the app-only binary available for experimental testing in `v0.1.0-dev.1`. We verified its image checksum and validation hash offline. No DEV hardware test is claimed.
 
 ## Historical LAB exchange: what changed when we changed permission?
 
@@ -50,6 +50,8 @@ Timeouts and malformed or padded host responses are not successful denials. Duri
 
 A software stream adapter was tested separately for cadence, checksums, silence, no-fix input and stop. The input LAB build then passed the 11 named on-device cases in the JSON, including stale-cache rejection after reboot. The controlled input went through the parser; it did not exercise physical UART disconnection, interference or baud-rate discovery. Production software was restored and checked. Separate rollout checks covered per-device identity preservation, app verification, reboot, GPS off, no grants, public coordinate suppression, and Wi-Fi off. The operator verified map display and keyboard on the pilot; there was no fleet-wide screen certification. No real-position radio test is claimed.
 
-## Remaining gate for a public binary
+## DEV hardware checklist · not yet verified
+
+The prerelease is available for testing, not field use. The following checks remain open before recommending it for use with real locations.
 
 Repeat the approved, denied, revoked, restored, simultaneous-observer and advertisement cases on the exact DEV app. Confirm no-fix behavior, expiry after 30 seconds, recovery, reboot, upgrade from permissive settings and physical GPS disconnect. Test the original T-Deck partition layout and recovery on a spare. Record app hash, build inputs, pass/fail and any deviations. Keep device data local. Publish only generic outcomes. A failed test, unmatched observation or unverified build must stay marked open.
